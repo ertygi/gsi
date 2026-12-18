@@ -16,7 +16,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2000 + msg.length * 45);
 }
 const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 const current = () => scripts.find((s) => s.id === currentId);
@@ -192,6 +192,11 @@ $("delete").addEventListener("click", async () => {
 
 $("share").addEventListener("click", async () => {
   const s = readForm();
+  const ok = confirm(
+    "Sharing opens a public GitHub issue that contains this script's code.\n\n" +
+    "Check that it holds no passwords, tokens or personal details. Continue?"
+  );
+  if (!ok) return;
   let url = GSI.submitUrl(s);
   if (url.length > 7000) {
     // Too long for a link: put the script on the clipboard instead.
@@ -220,6 +225,23 @@ async function loadStore(force) {
   renderStore();
 }
 
+const whereText = (e) =>
+  !e.matches.length ? "no pages set"
+  : e.matches.includes("<all_urls>") ? "runs on all websites"
+  : "runs on " + e.matches.join(", ");
+
+function installWarning(e) {
+  const where = !e.matches.length ? "It has no pages set, so it only runs where you start it."
+    : e.matches.includes("<all_urls>") ? "It applies to ALL websites."
+    : "It applies to: " + e.matches.join(", ");
+  const when = e.trigger === "auto"
+    ? "It runs AUTOMATICALLY every time you open a matching page."
+    : "It runs only when you press Run in the toolbar.";
+  const world = e.world === "main" ? "\nIt runs inside the page itself and can use the site's own data." : "";
+  return `Install “${e.name}”?\n\n${when}\n${where}${world}\n\n` +
+    "A script can read and change everything on the pages it runs on, including pages where you are signed in. Only install it if you have read the code and trust it.";
+}
+
 function renderStore() {
   if (!storeData) return;
   const q = $("store-search").value.trim().toLowerCase();
@@ -233,12 +255,12 @@ function renderStore() {
         h("h3", null, e.name),
         h("p", null, e.description ?? ""),
         h("div", { class: "meta" },
-          h("span", { class: "pill " + (e.trigger ?? "manual") }, e.trigger === "auto" ? "auto" : "manual"),
+          h("span", { class: "pill " + e.trigger }, e.trigger === "auto" ? "auto" : "manual"),
           ...(e.tags ?? []).map((t) => h("span", { class: "pill" }, t)),
           e.author && h("span", { class: "hint" }, "by " + e.author)
         ),
         h("details", null,
-          h("summary", null, "View code · runs on " + (e.matches ?? ["https://*/*"]).join(", ")),
+          h("summary", null, "View code · " + whereText(e)),
           h("pre", null, e.code)
         ),
         h("div", { class: "row" },
@@ -246,6 +268,7 @@ function renderStore() {
               class: installed ? "" : "primary",
               disabled: installed,
               onclick: async () => {
+                if (!confirm(installWarning(e))) return;
                 await GSI.upsertScript(GSI.fromStoreEntry(e));
                 scripts = await GSI.getScripts();
                 renderList();
@@ -312,7 +335,8 @@ $("import-file").addEventListener("change", async (e) => {
   try {
     const added = GSI.parseImport(await file.text());
     await GSI.saveScripts([...added, ...(await GSI.getScripts())]);
-    toast(`Imported ${added.length} script${added.length === 1 ? "" : "s"}`);
+    if (!added.length) return toast("No usable scripts found in that file.");
+    toast(`Imported ${added.length} script${added.length === 1 ? "" : "s"}, switched off. Read each one before you enable it.`);
   } catch (err) {
     toast("Could not import: " + err.message);
   }

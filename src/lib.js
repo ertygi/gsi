@@ -99,6 +99,48 @@
     return script.matches.some(test) && !script.excludes.some(test);
   }
 
+  /* ---------- untrusted script data (imports, store) ---------- */
+  // Keeps only known fields with the right types. Returns null if unusable.
+  function cleanFields(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.code !== "string") return null;
+    const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+    const patterns = (v) =>
+      Array.isArray(v)
+        ? v.filter((p) => typeof p === "string" && isValidPattern(p)).slice(0, 50)
+        : [];
+    const oneOf = (v, options) => (options.includes(v) ? v : options[0]);
+    const matches = patterns(raw.matches);
+    return {
+      name: str(raw.name, 120).trim() || "Untitled script",
+      description: str(raw.description, 500),
+      code: raw.code,
+      matches,
+      excludes: patterns(raw.excludes),
+      // Without a valid page pattern a script can only be run by hand.
+      trigger: matches.length ? oneOf(raw.trigger, ["manual", "auto"]) : "manual",
+      runAt: oneOf(raw.runAt, ["document_idle", "document_start", "document_end"]),
+      world: oneOf(raw.world, ["isolated", "main"]),
+    };
+  }
+
+  function cleanStoreEntries(data) {
+    const list = Array.isArray(data?.scripts) ? data.scripts : [];
+    const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+    return list.flatMap((raw) => {
+      const fields = cleanFields(raw);
+      if (!fields || typeof raw.id !== "string" || !raw.id) return [];
+      return [{
+        ...fields,
+        id: raw.id.slice(0, 80),
+        author: str(raw.author, 60),
+        version: str(raw.version, 20) || "1",
+        tags: Array.isArray(raw.tags)
+          ? raw.tags.filter((t) => typeof t === "string").slice(0, 6).map((t) => t.slice(0, 24))
+          : [],
+      }];
+    });
+  }
+
   /* ---------- execution ---------- */
   // Wraps user code so errors are labelled and top-level await works.
   function wrapCode(script) {
@@ -149,27 +191,19 @@
     try {
       const res = await fetch(storeUrl, { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      return { scripts: data.scripts ?? [], source: storeUrl };
+      return { scripts: cleanStoreEntries(await res.json()), source: storeUrl };
     } catch (err) {
       // Bundled copy, so the store works offline and before the repo exists.
       const res = await fetch(api.runtime.getURL("store/index.json"));
-      const data = await res.json();
-      return { scripts: data.scripts ?? [], source: "bundled", error: String(err) };
+      return { scripts: cleanStoreEntries(await res.json()), source: "bundled", error: String(err) };
     }
   }
 
+  // `entry` comes from fetchStore(), so it has already been through cleanFields().
   function fromStoreEntry(entry) {
     return newScript({
-      name: entry.name,
-      description: entry.description ?? "",
-      code: entry.code,
-      matches: entry.matches ?? ["https://*/*"],
-      excludes: entry.excludes ?? [],
-      trigger: entry.trigger ?? "manual",
-      runAt: entry.runAt ?? "document_idle",
-      world: entry.world ?? "isolated",
-      source: { store: entry.id, version: entry.version ?? "1" },
+      ...cleanFields(entry),
+      source: { store: entry.id, version: entry.version },
     });
   }
 
@@ -206,11 +240,13 @@
   }
   function parseImport(text) {
     const data = JSON.parse(text);
-    const list = Array.isArray(data) ? data : data.scripts;
+    const list = Array.isArray(data) ? data : data?.scripts;
     if (!Array.isArray(list)) throw new Error("No scripts found in file");
+    // Imported scripts arrive switched off, so nothing runs before the user has read it.
     return list
-      .filter((s) => typeof s.code === "string")
-      .map((s) => newScript({ ...s, id: uid() }));
+      .map(cleanFields)
+      .filter(Boolean)
+      .map((fields) => newScript({ ...fields, enabled: false }));
   }
 
   globalThis.GSI = {
