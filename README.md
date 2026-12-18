@@ -38,7 +38,7 @@ Layout:
 
 | Path | What |
 | --- | --- |
-| `src/manifest.json` | Manifest V3, Firefox 136+ |
+| `src/manifest.json` | Manifest V3, Firefox 140+ |
 | `src/lib.js` | Shared helpers: storage, match patterns, running scripts, store |
 | `src/background.js` | Registers automatic scripts through the `userScripts` API |
 | `src/dashboard.*` | Full-page editor, Script Store and settings |
