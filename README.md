@@ -61,3 +61,7 @@ installed or run without the user clicking **Install**, and the code is shown fi
 - Zen users install extensions from [addons.mozilla.org](https://addons.mozilla.org/developers/).
   Run `npm run build` and upload the zip there. In the reviewer notes, explain that the
   add-on runs user-provided scripts through the `userScripts` API.
+
+## License
+
+[MIT](LICENSE)
