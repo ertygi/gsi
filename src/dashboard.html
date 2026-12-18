@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GSI – Gani Script Injector</title>
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">&lt;<b>GSI</b>/&gt;</div>
+    <nav role="tablist" aria-label="Sections">
+      <button role="tab" data-view="scripts" aria-selected="true">My Scripts</button>
+      <button role="tab" data-view="store" aria-selected="false">Script Store</button>
+      <button role="tab" data-view="settings" aria-selected="false">Settings</button>
+    </nav>
+  </header>
+
+  <div id="perm-banner" class="banner" hidden>
+    <div>
+      <strong>One more step.</strong>
+      Scripts that run automatically need the browser's “user scripts” permission.
+    </div>
+    <button class="primary" id="grant">Allow user scripts</button>
+  </div>
+
+  <!-- My Scripts -->
+  <main id="view-scripts" class="view">
+    <aside class="list">
+      <div class="list-head">
+        <input type="search" id="search" placeholder="Search scripts…" aria-label="Search scripts">
+        <button class="primary" id="new">+ New</button>
+      </div>
+      <ul id="script-list"></ul>
+    </aside>
+
+    <section class="editor" id="editor" hidden>
+      <div class="editor-head">
+        <input type="text" id="f-name" class="title-input" aria-label="Script name">
+        <div class="actions">
+          <span id="dirty" class="hint" hidden>Unsaved</span>
+          <button id="share" title="Submit this script to the Script Store">Share</button>
+          <button id="duplicate">Duplicate</button>
+          <button id="delete" class="danger">Delete</button>
+          <button id="save" class="primary">Save<span class="hint kbd" id="save-kbd"></span></button>
+        </div>
+      </div>
+      <div id="form-error" class="error" role="alert" hidden></div>
+      <div class="editor-body">
+        <div class="code-wrap">
+          <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+          <textarea id="f-code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Script code"></textarea>
+        </div>
+        <div class="props">
+          <label class="switch"><input type="checkbox" id="f-enabled"> Enabled</label>
+          <label class="field">Description
+            <textarea id="f-description" rows="2" placeholder="What does it do?"></textarea>
+          </label>
+          <fieldset class="field seg">
+            <legend>When to run</legend>
+            <label><input type="radio" name="trigger" value="manual"> Manually <span class="hint">from the toolbar</span></label>
+            <label><input type="radio" name="trigger" value="auto"> Automatically <span class="hint">on page load</span></label>
+          </fieldset>
+          <label class="field">Pages
+            <textarea id="f-matches" rows="3" placeholder="https://*.example.com/*"></textarea>
+            <span class="hint">One <a href="https://developer.mozilla.org/docs/Mozilla/Add-ons/WebExtensions/Match_patterns" target="_blank" rel="noopener">match pattern</a> per line. <code>&lt;all_urls&gt;</code> means everywhere.</span>
+          </label>
+          <label class="field">Except pages
+            <textarea id="f-excludes" rows="2" placeholder="Optional"></textarea>
+          </label>
+          <label class="field">Run at
+            <select id="f-runAt">
+              <option value="document_start">Document start (before the page)</option>
+              <option value="document_end">Document end (DOM ready)</option>
+              <option value="document_idle">Document idle (after load)</option>
+            </select>
+          </label>
+          <label class="field">Context
+            <select id="f-world">
+              <option value="isolated">Isolated: sees the page's DOM only</option>
+              <option value="main">Page: can use the site's own JS variables</option>
+            </select>
+          </label>
+          <p class="hint" id="f-source"></p>
+        </div>
+      </div>
+    </section>
+    <section class="editor empty" id="no-selection">Select a script, or create a new one.</section>
+  </main>
+
+  <!-- Store -->
+  <main id="view-store" class="view" hidden>
+    <div class="store-head">
+      <input type="search" id="store-search" placeholder="Search the Script Store…" aria-label="Search the Script Store">
+      <span class="hint" id="store-source"></span>
+    </div>
+    <div id="store-grid" class="grid"></div>
+  </main>
+
+  <!-- Settings -->
+  <main id="view-settings" class="view settings" hidden>
+    <section class="card">
+      <h2>Permissions</h2>
+      <p id="perm-status" class="hint"></p>
+    </section>
+    <section class="card">
+      <h2>Backup</h2>
+      <p class="hint">Export all scripts as a JSON file, or import a file exported from GSI.</p>
+      <div class="row">
+        <button id="export">Export scripts</button>
+        <button id="import">Import scripts…</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Script Store source</h2>
+      <label class="field">Store index URL
+        <input type="url" id="store-url">
+      </label>
+      <div class="row">
+        <button id="store-url-save" class="primary">Save</button>
+        <button id="store-url-reset">Reset to default</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="lib.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

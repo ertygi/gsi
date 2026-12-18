@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GSI</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body { width: 340px; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 12px 4px; }
+    ul { list-style: none; margin: 0; padding: 0 6px; }
+    li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px; border-radius: 8px; }
+    li:hover { background: var(--panel-2); }
+    .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name-btn { border: 0; background: none; padding: 0; text-align: left; min-width: 0; display: flex; gap: 6px; align-items: center; }
+    .run { padding: 3px 10px; }
+    .empty { padding: 14px 12px; }
+    #msg { margin: 8px 12px 0; }
+    footer { padding: 10px 12px 12px; display: grid; }
+    details summary { cursor: pointer; margin: 12px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">&lt;<b>GSI</b>/&gt;</div>
+    <button id="open-dashboard">Dashboard</button>
+  </header>
+  <div id="msg" class="error" role="alert" hidden></div>
+  <h2 id="here-title">For this page</h2>
+  <ul id="here"></ul>
+  <details id="others-wrap" hidden>
+    <summary>Other scripts</summary>
+    <ul id="others"></ul>
+  </details>
+  <footer>
+    <button class="primary" id="new-here">+ New script for this site</button>
+  </footer>
+  <script src="lib.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

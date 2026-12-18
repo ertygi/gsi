@@ -1,0 +1,344 @@
+/* GSI dashboard: script list + editor, Script Store, settings. */
+const { api, h } = GSI;
+const $ = (id) => document.getElementById(id);
+const isMac = navigator.platform.toLowerCase().includes("mac");
+
+let scripts = [];
+let currentId = null;
+let dirty = false;
+let status = { ready: false, errors: {} };
+let storeData = null;
+
+/* ---------- helpers ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+const current = () => scripts.find((s) => s.id === currentId);
+function setDirty(v) {
+  dirty = v;
+  $("dirty").hidden = !v;
+}
+function confirmDiscard() {
+  return !dirty || confirm("Discard unsaved changes to this script?");
+}
+
+/* ---------- views ---------- */
+function showView(name) {
+  for (const tab of document.querySelectorAll("[role=tab]")) {
+    const on = tab.dataset.view === name;
+    tab.setAttribute("aria-selected", String(on));
+    $("view-" + tab.dataset.view).hidden = !on;
+  }
+  if (name === "store") loadStore();
+  if (name === "settings") renderSettings();
+}
+for (const tab of document.querySelectorAll("[role=tab]"))
+  tab.addEventListener("click", () => showView(tab.dataset.view));
+
+/* ---------- script list ---------- */
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = $("script-list");
+  const shown = scripts.filter(
+    (s) => !q || (s.name + " " + s.description + " " + s.matches.join(" ")).toLowerCase().includes(q)
+  );
+  list.replaceChildren(
+    ...shown.map((s) =>
+      h("li", { class: s.enabled ? "" : "off" },
+        h("button", {
+            "aria-current": String(s.id === currentId),
+            onclick: () => select(s.id),
+          },
+          h("span", { class: "name" }, s.name || "Untitled script"),
+          h("span", { class: "pill " + s.trigger }, s.trigger === "auto" ? "auto" : "manual"),
+          h("span", { class: "sub" }, s.matches.join(", ") || "no pages set")
+        )
+      )
+    )
+  );
+  if (!shown.length)
+    list.append(h("li", { class: "empty" }, q ? "No scripts match." : "No scripts yet."));
+}
+
+/* ---------- editor ---------- */
+function updateGutter() {
+  const n = $("f-code").value.split("\n").length;
+  $("gutter").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+}
+
+function showFormError(msg) {
+  $("form-error").textContent = msg ?? "";
+  $("form-error").hidden = !msg;
+}
+
+function fillForm(s) {
+  $("f-name").value = s.name;
+  $("f-code").value = s.code;
+  $("f-description").value = s.description;
+  $("f-enabled").checked = s.enabled;
+  $("f-matches").value = s.matches.join("\n");
+  $("f-excludes").value = s.excludes.join("\n");
+  $("f-runAt").value = s.runAt;
+  $("f-world").value = s.world;
+  for (const r of document.querySelectorAll("[name=trigger]")) r.checked = r.value === s.trigger;
+  $("f-source").textContent = s.source ? `Installed from the Script Store (${s.source.store}).` : "";
+  updateGutter();
+  showFormError(status.errors?.[s.id] ? "The browser rejected this script: " + status.errors[s.id] : null);
+}
+
+function select(id, { force = false } = {}) {
+  if (!force && id !== currentId && !confirmDiscard()) return;
+  currentId = id;
+  const s = current();
+  $("editor").hidden = !s;
+  $("no-selection").hidden = !!s;
+  if (s) fillForm(s);
+  setDirty(false);
+  renderList();
+  history.replaceState(null, "", s ? "#script=" + s.id : "#");
+}
+
+function readForm() {
+  return {
+    ...current(),
+    name: $("f-name").value.trim() || "Untitled script",
+    code: $("f-code").value,
+    description: $("f-description").value.trim(),
+    enabled: $("f-enabled").checked,
+    matches: lines($("f-matches").value),
+    excludes: lines($("f-excludes").value),
+    runAt: $("f-runAt").value,
+    world: $("f-world").value,
+    trigger: document.querySelector("[name=trigger]:checked")?.value ?? "manual",
+  };
+}
+
+async function save() {
+  if (!current()) return;
+  const s = readForm();
+  const bad = [...s.matches, ...s.excludes].filter((p) => !GSI.isValidPattern(p));
+  if (bad.length) return showFormError(`Not a valid match pattern: ${bad.join(", ")}. Example: https://*.example.com/*`);
+  if (s.trigger === "auto" && !s.matches.length)
+    return showFormError("Add at least one page pattern so the script knows where to run automatically.");
+  showFormError(null);
+  await GSI.upsertScript(s);
+  scripts = await GSI.getScripts();
+  setDirty(false);
+  renderList();
+  toast("Saved");
+  if (s.trigger === "auto" && s.enabled && !(await GSI.hasUserScripts()))
+    toast("Saved. Allow user scripts (banner above) so it can run automatically.");
+}
+
+$("editor").addEventListener("input", (e) => {
+  setDirty(true);
+  if (e.target.id === "f-code") updateGutter();
+});
+$("editor").addEventListener("change", () => setDirty(true));
+$("f-code").addEventListener("scroll", () => ($("gutter").scrollTop = $("f-code").scrollTop));
+$("f-code").addEventListener("keydown", (e) => {
+  // Tab indents; Escape then Tab leaves the editor for keyboard users.
+  if (e.key === "Escape") return void (e.target.dataset.escape = "1");
+  if (e.key === "Tab" && !e.shiftKey && !e.target.dataset.escape) {
+    e.preventDefault();
+    e.target.setRangeText("  ", e.target.selectionStart, e.target.selectionEnd, "end");
+    setDirty(true);
+  }
+  delete e.target.dataset.escape;
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    save();
+  }
+});
+window.addEventListener("beforeunload", (e) => dirty && e.preventDefault());
+
+$("save").addEventListener("click", save);
+$("save-kbd").textContent = isMac ? "⌘S" : "Ctrl+S";
+$("search").addEventListener("input", renderList);
+
+$("new").addEventListener("click", async () => {
+  if (!confirmDiscard()) return;
+  const s = await GSI.upsertScript(GSI.newScript());
+  scripts = await GSI.getScripts();
+  select(s.id, { force: true });
+  $("f-name").select();
+});
+
+$("duplicate").addEventListener("click", async () => {
+  const src = readForm();
+  const s = await GSI.upsertScript(
+    GSI.newScript({ ...src, id: GSI.uid(), name: src.name + " (copy)", source: null })
+  );
+  scripts = await GSI.getScripts();
+  select(s.id, { force: true });
+});
+
+$("delete").addEventListener("click", async () => {
+  const s = current();
+  if (!s || !confirm(`Delete “${s.name}”? This cannot be undone.`)) return;
+  await GSI.deleteScript(s.id);
+  scripts = await GSI.getScripts();
+  select(null, { force: true });
+  toast("Deleted");
+});
+
+$("share").addEventListener("click", async () => {
+  const s = readForm();
+  let url = GSI.submitUrl(s);
+  if (url.length > 7000) {
+    // Too long for a link: put the script on the clipboard instead.
+    await navigator.clipboard.writeText(GSI.exportJson([s]));
+    url = GSI.submitUrl({ ...s, code: "// Paste the script from your clipboard here." });
+    toast("Script copied. Paste it into the submission.");
+  }
+  api.tabs.create({ url });
+});
+
+/* ---------- Script Store ---------- */
+async function loadStore(force) {
+  if (!storeData || force) {
+    $("store-grid").replaceChildren(h("p", { class: "empty" }, "Loading…"));
+    try {
+      storeData = await GSI.fetchStore();
+    } catch (err) {
+      $("store-grid").replaceChildren(h("p", { class: "error" }, "Could not load the Script Store: " + err.message));
+      return;
+    }
+  }
+  $("store-source").textContent =
+    storeData.source === "bundled"
+      ? "Showing the built-in catalogue (the online store could not be reached)."
+      : `${storeData.scripts.length} scripts`;
+  renderStore();
+}
+
+function renderStore() {
+  if (!storeData) return;
+  const q = $("store-search").value.trim().toLowerCase();
+  const shown = storeData.scripts.filter(
+    (e) => !q || [e.name, e.description, e.author, ...(e.tags ?? [])].join(" ").toLowerCase().includes(q)
+  );
+  $("store-grid").replaceChildren(
+    ...shown.map((e) => {
+      const installed = scripts.some((s) => s.source?.store === e.id);
+      return h("article", { class: "card" },
+        h("h3", null, e.name),
+        h("p", null, e.description ?? ""),
+        h("div", { class: "meta" },
+          h("span", { class: "pill " + (e.trigger ?? "manual") }, e.trigger === "auto" ? "auto" : "manual"),
+          ...(e.tags ?? []).map((t) => h("span", { class: "pill" }, t)),
+          e.author && h("span", { class: "hint" }, "by " + e.author)
+        ),
+        h("details", null,
+          h("summary", null, "View code · runs on " + (e.matches ?? ["https://*/*"]).join(", ")),
+          h("pre", null, e.code)
+        ),
+        h("div", { class: "row" },
+          h("button", {
+              class: installed ? "" : "primary",
+              disabled: installed,
+              onclick: async () => {
+                await GSI.upsertScript(GSI.fromStoreEntry(e));
+                scripts = await GSI.getScripts();
+                renderList();
+                renderStore();
+                toast(`Installed “${e.name}”`);
+              },
+            },
+            installed ? "Installed" : "Install"
+          )
+        )
+      );
+    })
+  );
+  if (!shown.length) $("store-grid").append(h("p", { class: "empty" }, "No scripts match."));
+}
+$("store-search").addEventListener("input", renderStore);
+
+/* ---------- permissions ---------- */
+async function refreshPermission() {
+  const ok = await GSI.hasUserScripts();
+  $("perm-banner").hidden = ok;
+  $("perm-status").textContent = ok
+    ? "User scripts are allowed. Automatic scripts will run on matching pages."
+    : "User scripts are not allowed yet. Automatic scripts will not run until you allow them (see the banner at the top).";
+}
+$("grant").addEventListener("click", async () => {
+  // Must be called directly from the click, with nothing awaited before it.
+  const ok = await api.permissions.request({ permissions: ["userScripts"] }).catch(() => false);
+  if (!ok) toast("Permission was not granted.");
+  refreshPermission();
+});
+
+/* ---------- settings ---------- */
+async function renderSettings() {
+  $("store-url").value = (await GSI.getSettings()).storeUrl;
+  refreshPermission();
+}
+$("store-url-save").addEventListener("click", async () => {
+  const url = $("store-url").value.trim();
+  if (!/^https:\/\//.test(url)) return toast("The store URL must start with https://");
+  await GSI.saveSettings({ storeUrl: url });
+  storeData = null;
+  toast("Store source saved");
+});
+$("store-url-reset").addEventListener("click", async () => {
+  await GSI.saveSettings({ storeUrl: GSI.DEFAULT_STORE_URL });
+  storeData = null;
+  renderSettings();
+  toast("Store source reset");
+});
+$("export").addEventListener("click", () => {
+  const blob = new Blob([GSI.exportJson(scripts)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: "gsi-scripts.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const added = GSI.parseImport(await file.text());
+    await GSI.saveScripts([...added, ...(await GSI.getScripts())]);
+    toast(`Imported ${added.length} script${added.length === 1 ? "" : "s"}`);
+  } catch (err) {
+    toast("Could not import: " + err.message);
+  }
+});
+
+/* ---------- live updates (popup toggles, background status) ---------- */
+api.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== "local") return;
+  if (changes.status) status = changes.status.newValue ?? status;
+  if (changes.scripts) {
+    scripts = changes.scripts.newValue ?? [];
+    renderList();
+    if (!dirty && current()) fillForm(current());
+    if (!current() && currentId) select(null, { force: true });
+  } else if (changes.status && !dirty && current()) fillForm(current());
+});
+api.permissions.onAdded?.addListener(refreshPermission);
+api.permissions.onRemoved?.addListener(refreshPermission);
+
+/* ---------- start ---------- */
+(async () => {
+  scripts = await GSI.getScripts();
+  status = (await api.storage.local.get("status")).status ?? status;
+  refreshPermission();
+  const hash = location.hash.slice(1);
+  if (hash === "store" || hash === "settings") showView(hash);
+  const wanted = /^script=(.+)$/.exec(hash)?.[1];
+  select(scripts.some((s) => s.id === wanted) ? wanted : scripts[0]?.id ?? null, { force: true });
+})();

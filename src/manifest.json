@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "GSI – Gani Script Injector",
+  "short_name": "GSI",
+  "version": "0.1.1",
+  "description": "Write small JavaScript snippets and run them on any website — automatically by URL, or with one click. Includes a community Script Store.",
+  "author": "Gani",
+  "homepage_url": "https://github.com/ertygi/gsi",
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg",
+    "128": "icons/icon.svg"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "gsi@ganihub",
+      "strict_min_version": "136.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "background": {
+    "scripts": ["lib.js", "background.js"]
+  },
+  "action": {
+    "default_title": "GSI",
+    "default_popup": "popup.html",
+    "default_icon": "icons/icon.svg"
+  },
+  "options_ui": {
+    "page": "dashboard.html",
+    "open_in_tab": true
+  },
+  "permissions": ["storage", "scripting", "activeTab", "tabs"],
+  "optional_permissions": ["userScripts"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+J" }
+    }
+  }
+}
