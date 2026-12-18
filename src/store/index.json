@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "scripts": [
+    {
+      "id": "dark-mode-toggle",
+      "name": "Quick dark mode",
+      "description": "Inverts the page colours for a rough dark mode. Run again to switch it off.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "appearance"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "const id = \"gsi-dark-mode\";\nconst old = document.getElementById(id);\nif (old) {\n  old.remove();\n} else {\n  const style = document.createElement(\"style\");\n  style.id = id;\n  style.textContent = `\n    html { filter: invert(1) hue-rotate(180deg); background: #fff; }\n    img, video, picture, canvas, svg, iframe { filter: invert(1) hue-rotate(180deg); }\n  `;\n  document.documentElement.append(style);\n}\n"
+    },
+    {
+      "id": "remove-sticky",
+      "name": "Remove sticky bars",
+      "description": "Removes fixed and sticky headers, footers and banners that cover the page.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "reading"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "let removed = 0;\nfor (const el of document.querySelectorAll(\"body *\")) {\n  const pos = getComputedStyle(el).position;\n  if (pos === \"fixed\" || pos === \"sticky\") {\n    el.remove();\n    removed++;\n  }\n}\ndocument.documentElement.style.overflow = \"auto\";\ndocument.body.style.overflow = \"auto\";\nconsole.log(`[GSI] Removed ${removed} sticky elements`);\n"
+    },
+    {
+      "id": "allow-copy",
+      "name": "Allow copy and right-click",
+      "description": "Re-enables text selection, copying and the context menu on sites that block them.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "utility"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "const style = document.createElement(\"style\");\nstyle.textContent = \"* { user-select: text !important; -webkit-user-select: text !important; }\";\ndocument.documentElement.append(style);\nfor (const type of [\"copy\", \"cut\", \"contextmenu\", \"selectstart\", \"dragstart\"]) {\n  document.addEventListener(type, (e) => e.stopImmediatePropagation(), true);\n}\n"
+    },
+    {
+      "id": "video-pip",
+      "name": "Picture-in-picture",
+      "description": "Pops the largest video on the page out into a floating window.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "video"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "const videos = [...document.querySelectorAll(\"video\")];\nconst biggest = videos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];\nif (!biggest) {\n  alert(\"No video found on this page.\");\n} else if (document.pictureInPictureElement) {\n  await document.exitPictureInPicture();\n} else {\n  biggest.removeAttribute(\"disablepictureinpicture\");\n  await biggest.requestPictureInPicture();\n}\n"
+    },
+    {
+      "id": "video-speed",
+      "name": "Video speed 1.5×",
+      "description": "Sets every video on the page to 1.5× speed. Edit the number to taste.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "video"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "const SPEED = 1.5;\nfor (const video of document.querySelectorAll(\"video\")) {\n  video.playbackRate = SPEED;\n}\n"
+    },
+    {
+      "id": "reading-time",
+      "name": "Reading time",
+      "description": "Shows a small badge with the estimated reading time of the page.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "reading"
+      ],
+      "matches": [
+        "https://*/*"
+      ],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "const words = (document.querySelector(\"article, main\") ?? document.body).innerText.trim().split(/\\s+/).length;\nconst minutes = Math.max(1, Math.round(words / 220));\nconst badge = document.createElement(\"div\");\nbadge.textContent = `${minutes} min read`;\nbadge.style.cssText =\n  \"position:fixed;right:16px;bottom:16px;z-index:2147483647;background:#1b1b1f;color:#fff;\" +\n  \"font:600 13px system-ui;padding:8px 12px;border-radius:99px;cursor:pointer\";\nbadge.onclick = () => badge.remove();\ndocument.body.append(badge);\n"
+    }
+  ]
+}
