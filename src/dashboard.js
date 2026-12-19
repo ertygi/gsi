@@ -190,6 +190,81 @@ $("delete").addEventListener("click", async () => {
   toast("Deleted");
 });
 
+$("copy-link").addEventListener("click", async () => {
+  const s = readForm();
+  let link;
+  try {
+    link = await GSI.shareLink(s);
+  } catch (err) {
+    return toast(err.message === "too-long"
+      ? "This script is too large for a link. Use Settings → Export scripts instead."
+      : "Could not make a link: " + err.message);
+  }
+  const ok = confirm(
+    "The link contains this script's code. Anyone who gets the link can read it.\n\n" +
+    "Check that it holds no passwords, tokens or personal details. Copy the link?"
+  );
+  if (!ok) return;
+  await navigator.clipboard.writeText(link);
+  toast("Link copied. Whoever opens it with GSI installed can add the script.");
+});
+
+/* ---------- shared script arriving by link ---------- */
+let pendingImport = null;
+async function openImport(text) {
+  let fields;
+  try {
+    fields = await GSI.readShare(text);
+  } catch (err) {
+    return toast("Could not open the link: " + err.message);
+  }
+  pendingImport = fields;
+  const when = fields.trigger === "auto"
+    ? "Automatically, every time a matching page opens"
+    : "Only when you press Run in the toolbar";
+  const where = !fields.matches.length ? "No pages set"
+    : fields.matches.includes("<all_urls>") ? "All websites"
+    : fields.matches.join(", ");
+  const rows = [
+    ["Name", fields.name],
+    fields.description && ["What it says it does", fields.description],
+    ["Runs", when],
+    ["On", where],
+    fields.world === "main" && ["Access", "Runs inside the page itself and can use the site's own data"],
+  ].filter(Boolean);
+  $("import-meta").replaceChildren(...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
+  $("import-code").textContent = fields.code;
+  const dlg = $("import-dialog");
+  if (!dlg.open) dlg.showModal();
+  $("import-code").scrollTop = 0;
+}
+$("import-cancel").addEventListener("click", () => $("import-dialog").close());
+$("import-dialog").addEventListener("close", () => { pendingImport = null; });
+$("import-add").addEventListener("click", async () => {
+  if (!pendingImport) return;
+  const s = GSI.newScript({ ...pendingImport, enabled: false });
+  $("import-dialog").close();
+  await GSI.upsertScript(s);
+  scripts = await GSI.getScripts();
+  showView("scripts");
+  select(s.id, { force: true });
+  toast("Added, switched off. Enable it when you have read it.");
+});
+$("share-open").addEventListener("click", () => {
+  const text = $("share-link").value;
+  if (!text.trim()) return;
+  $("share-link").value = "";
+  openImport(text);
+});
+function takeImportFromHash() {
+  const m = /^#import=(.+)$/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  openImport(m[1]);
+  return true;
+}
+addEventListener("hashchange", takeImportFromHash);
+
 $("share").addEventListener("click", async () => {
   const s = readForm();
   const ok = confirm(
@@ -365,4 +440,5 @@ api.permissions.onRemoved?.addListener(refreshPermission);
   if (hash === "store" || hash === "settings") showView(hash);
   const wanted = /^script=(.+)$/.exec(hash)?.[1];
   select(scripts.some((s) => s.id === wanted) ? wanted : scripts[0]?.id ?? null, { force: true });
+  takeImportFromHash();
 })();

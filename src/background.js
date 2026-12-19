@@ -65,3 +65,18 @@ api.runtime.onInstalled.addListener(async ({ reason }) => {
   }
   queueSync();
 });
+
+// A shared-script link opens the landing page; hand it to the dashboard,
+// which shows the script and asks before adding anything.
+api.tabs.onUpdated.addListener(
+  (tabId, changeInfo) => {
+    if (!changeInfo.url?.startsWith(GSI.SHARE_URL)) return;
+    const payload = GSI.sharePayload(changeInfo.url);
+    if (!payload) return;
+    api.tabs.update(tabId, {
+      url: api.runtime.getURL("dashboard.html#import=" + payload),
+      loadReplace: true,
+    });
+  },
+  { urls: [GSI.SHARE_URL + "*"], properties: ["url"] }
+);

@@ -5,6 +5,11 @@
   const DEFAULT_STORE_URL =
     "https://raw.githubusercontent.com/ertygi/gsi/main/src/store/index.json";
   const STORE_SUBMIT_URL = "https://github.com/ertygi/gsi/issues/new";
+  // Landing page for shared scripts. The script itself travels after the "#",
+  // which browsers never send to the server.
+  const SHARE_URL = "https://ertygi.github.io/gsi/import/";
+  const SHARE_MAX_LINK = 30000; // characters
+  const SHARE_MAX_BYTES = 512 * 1024; // unpacked size limit for a received link
 
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -234,6 +239,61 @@
     return `${STORE_SUBMIT_URL}?${q}`;
   }
 
+  /* ---------- share one script as a link ---------- */
+  async function pipe(bytes, transform, limit = Infinity) {
+    const reader = new Blob([bytes]).stream().pipeThrough(transform).getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        reader.cancel();
+        throw new Error("Shared script is too large");
+      }
+      chunks.push(value);
+    }
+    return new Uint8Array(await new Blob(chunks).arrayBuffer());
+  }
+
+  async function shareLink(script) {
+    const fields = cleanFields(script);
+    const packed = await pipe(
+      new TextEncoder().encode(JSON.stringify(fields)),
+      new CompressionStream("deflate-raw")
+    );
+    let bin = "";
+    for (const b of packed) bin += String.fromCharCode(b);
+    const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const link = `${SHARE_URL}#1.${b64}`;
+    if (link.length > SHARE_MAX_LINK) throw new Error("too-long");
+    return link;
+  }
+
+  // Accepts a whole link or just the part after "#". Returns the payload or null.
+  function sharePayload(text) {
+    const m = /(?:#(?:import=)?|^)(1\.[A-Za-z0-9_-]+)\s*$/.exec(String(text).trim());
+    return m ? m[1] : null;
+  }
+
+  // Unpacks a shared link into cleaned script fields (not saved, not enabled).
+  async function readShare(text) {
+    const payload = sharePayload(text);
+    if (!payload) throw new Error("That is not a GSI share link");
+    let fields;
+    try {
+      const bin = atob(payload.slice(2).replace(/-/g, "+").replace(/_/g, "/"));
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const raw = await pipe(bytes, new DecompressionStream("deflate-raw"), SHARE_MAX_BYTES);
+      fields = cleanFields(JSON.parse(new TextDecoder().decode(raw)));
+    } catch (err) {
+      throw new Error(/too large/.test(err.message) ? err.message : "The link is damaged or cut off");
+    }
+    if (!fields) throw new Error("The link holds no usable script");
+    return fields;
+  }
+
   /* ---------- import / export ---------- */
   function exportJson(scripts) {
     return JSON.stringify({ app: "gsi", version: 1, exported: new Date().toISOString(), scripts }, null, 2);
@@ -253,6 +313,7 @@
     api, h, uid, newScript, getScripts, saveScripts, upsertScript, deleteScript,
     getSettings, saveSettings, patternToRegExp, isValidPattern, urlMatches,
     wrapCode, hasUserScripts, runOnTab, fetchStore, fromStoreEntry, submitUrl,
-    exportJson, parseImport, DEFAULT_STORE_URL,
+    exportJson, parseImport, shareLink, sharePayload, readShare,
+    DEFAULT_STORE_URL, SHARE_URL,
   };
 })();

@@ -11,6 +11,7 @@ community Script Store.
 - Match and exclude patterns, run timing (start / end / idle), isolated or page context
 - Enable and disable scripts from the popup; "New script for this site" shortcut
 - Script Store: browse, read the code, install with one click, submit your own
+- Share one script as a link (the script travels inside the link, after the `#`); the receiver sees the code and confirms before it is added, switched off
 - Import and export all scripts as JSON
 
 ## Try it in Zen
@@ -61,6 +62,16 @@ installed or run without the user clicking **Install**, and the code is shown fi
 - Zen users install extensions from [addons.mozilla.org](https://addons.mozilla.org/developers/).
   Run `npm run build` and upload the zip there. In the reviewer notes, explain that the
   add-on runs user-provided scripts through the `userScripts` API.
+
+## Share links
+
+"Copy link" in the editor makes a link to `https://ertygi.github.io/gsi/import/`.
+That page lives in `docs/import/` and is served by GitHub Pages (branch `main`, folder `/docs`).
+With GSI installed the link opens the dashboard's "Add shared script?" dialog instead.
+
+## Support
+
+GSI is free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/ganihub).
 
 ## License
 

@@ -90,3 +90,22 @@ body { display: flex; flex-direction: column; }
   .editor-body { grid-template-columns: 1fr; overflow: auto; }
   .editor-head { flex-wrap: wrap; }
 }
+
+/* Shared-script dialog */
+dialog {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px; width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+}
+dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog h2 { margin: 0; font-size: 17px; }
+dialog p { margin: 0; }
+dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+dialog dt { color: var(--muted); }
+dialog dd { margin: 0; overflow-wrap: anywhere; }
+dialog pre {
+  background: var(--code-bg); color: var(--code-text); padding: 12px; border-radius: 8px; margin: 0;
+  overflow: auto; min-height: 80px; flex: 1 1 auto; font: 12px/1.5 var(--mono);
+}
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.support { max-width: 640px; width: 100%; margin: 4px 0 0; font-size: 13px; color: var(--muted); text-align: center; }

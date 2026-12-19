@@ -41,7 +41,8 @@
         <input type="text" id="f-name" class="title-input" aria-label="Script name">
         <div class="actions">
           <span id="dirty" class="hint" hidden>Unsaved</span>
-          <button id="share" title="Submit this script to the Script Store">Share</button>
+          <button id="copy-link" title="Copy a link that lets someone else add this script">Copy link</button>
+          <button id="share" title="Submit this script to the public Script Store">Submit to store</button>
           <button id="duplicate">Duplicate</button>
           <button id="delete" class="danger">Delete</button>
           <button id="save" class="primary">Save<span class="hint kbd" id="save-kbd"></span></button>
@@ -115,6 +116,14 @@
       </div>
     </section>
     <section class="card">
+      <h2>Add a shared script</h2>
+      <p class="hint">Paste a GSI share link someone sent you. You see the script before anything is added.</p>
+      <div class="row">
+        <input type="text" id="share-link" aria-label="Share link" placeholder="https://ertygi.github.io/gsi/import/#…">
+        <button id="share-open">Open</button>
+      </div>
+    </section>
+    <section class="card">
       <h2>Script Store source</h2>
       <label class="field">Store index URL
         <input type="url" id="store-url">
@@ -124,8 +133,20 @@
         <button id="store-url-reset">Reset to default</button>
       </div>
     </section>
+    <p class="support">GSI is free and open source. If it saves you time, you can <a href="https://buymeacoffee.com/ganihub" target="_blank" rel="noopener noreferrer">buy me a coffee</a>.</p>
   </main>
 
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title">Add shared script?</h2>
+    <p class="hint">Someone sent you this script. Read it first: a script can see and change everything on the pages it runs on.</p>
+    <dl id="import-meta"></dl>
+    <pre id="import-code" tabindex="0"></pre>
+    <p class="hint">It is added switched off. Nothing runs until you enable it.</p>
+    <div class="dialog-actions">
+      <button id="import-cancel">Cancel</button>
+      <button id="import-add" class="primary">Add script</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="lib.js"></script>
   <script src="dashboard.js"></script>
