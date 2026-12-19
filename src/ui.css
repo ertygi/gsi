@@ -99,3 +99,4 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .version { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
+.pill.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: transparent; }

@@ -50,6 +50,10 @@
         </div>
       </div>
       <div id="form-error" class="error" role="alert" hidden></div>
+      <div id="run-error" class="error run-error" hidden>
+        <span id="run-error-text"></span>
+        <button id="run-error-clear">Clear</button>
+      </div>
       <div class="editor-body">
         <div class="code-wrap">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
@@ -57,6 +61,12 @@
         </div>
         <div class="props">
           <label class="switch"><input type="checkbox" id="f-enabled"> Enabled</label>
+          <label class="field">Type
+            <select id="f-type">
+              <option value="js">JavaScript: runs code on the page</option>
+              <option value="css">CSS: restyles or hides parts of the page</option>
+            </select>
+          </label>
           <label class="field">Description
             <textarea id="f-description" rows="2" placeholder="What does it do?"></textarea>
           </label>
@@ -72,14 +82,14 @@
           <label class="field">Except pages
             <textarea id="f-excludes" rows="2" placeholder="Optional"></textarea>
           </label>
-          <label class="field">Run at
+          <label class="field js-only">Run at
             <select id="f-runAt">
               <option value="document_start">Document start (before the page)</option>
               <option value="document_end">Document end (DOM ready)</option>
               <option value="document_idle">Document idle (after load)</option>
             </select>
           </label>
-          <label class="field">Context
+          <label class="field js-only">Context
             <select id="f-world">
               <option value="isolated">Isolated: sees the page's DOM only</option>
               <option value="main">Page: can use the site's own JS variables</option>

@@ -8,6 +8,8 @@ community Script Store.
 
 - Script list with a code editor (line numbers, Tab indent, ⌘S / Ctrl+S to save)
 - Run **manually** from the toolbar popup, or **automatically** on matching pages
+- **CSS snippets** as well as JavaScript: restyle or hide parts of a page without writing code that runs
+- Toolbar **badge** with the number of scripts active on the current page; it turns red when one of them failed, and the popup and editor show the last error
 - Match and exclude patterns, run timing (start / end / idle), isolated or page context
 - Enable and disable scripts from the popup; "New script for this site" shortcut
 - Script Store: browse, read the code, install with one click, submit your own

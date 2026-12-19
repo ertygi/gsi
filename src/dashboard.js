@@ -7,6 +7,7 @@ let scripts = [];
 let currentId = null;
 let dirty = false;
 let status = { ready: false, errors: {} };
+let runErrors = {};
 let storeData = null;
 
 /* ---------- helpers ---------- */
@@ -56,6 +57,8 @@ function renderList() {
             onclick: () => select(s.id),
           },
           h("span", { class: "name" }, s.name || "Untitled script"),
+          runErrors[s.id] && h("span", { class: "pill bad", title: "Last run failed: " + runErrors[s.id].message }, "error"),
+          GSI.isCss(s) && h("span", { class: "pill" }, "css"),
           h("span", { class: "pill " + s.trigger }, s.trigger === "auto" ? "auto" : "manual"),
           h("span", { class: "sub" }, s.matches.join(", ") || "no pages set")
         )
@@ -77,8 +80,27 @@ function showFormError(msg) {
   $("form-error").hidden = !msg;
 }
 
+function showType(type) {
+  const css = type === "css";
+  for (const el of document.querySelectorAll(".js-only")) el.hidden = css;
+  $("f-code").setAttribute("aria-label", css ? "CSS code" : "Script code");
+}
+
+function showRunError(s) {
+  const err = s && runErrors[s.id];
+  $("run-error").hidden = !err;
+  if (!err) return;
+  let where = "";
+  try { where = " on " + new URL(err.url).hostname; } catch {}
+  $("run-error-text").textContent =
+    `Last run failed${where} (${new Date(err.time).toLocaleString()}): ${err.message}`;
+}
+
 function fillForm(s) {
   $("f-name").value = s.name;
+  $("f-type").value = GSI.isCss(s) ? "css" : "js";
+  showType($("f-type").value);
+  showRunError(s);
   $("f-code").value = s.code;
   $("f-description").value = s.description;
   $("f-enabled").checked = s.enabled;
@@ -108,6 +130,7 @@ function readForm() {
   return {
     ...current(),
     name: $("f-name").value.trim() || "Untitled script",
+    type: $("f-type").value,
     code: $("f-code").value,
     description: $("f-description").value.trim(),
     enabled: $("f-enabled").checked,
@@ -128,11 +151,12 @@ async function save() {
     return showFormError("Add at least one page pattern so the script knows where to run automatically.");
   showFormError(null);
   await GSI.upsertScript(s);
+  await GSI.clearError(s.id); // the logged error belongs to the old code
   scripts = await GSI.getScripts();
   setDirty(false);
   renderList();
   toast("Saved");
-  if (s.trigger === "auto" && s.enabled && !(await GSI.hasUserScripts()))
+  if (!GSI.isCss(s) && s.trigger === "auto" && s.enabled && !(await GSI.hasUserScripts()))
     toast("Saved. Allow user scripts (banner above) so it can run automatically.");
 }
 
@@ -141,6 +165,18 @@ $("editor").addEventListener("input", (e) => {
   if (e.target.id === "f-code") updateGutter();
 });
 $("editor").addEventListener("change", () => setDirty(true));
+$("f-type").addEventListener("change", () => {
+  const css = $("f-type").value === "css";
+  showType($("f-type").value);
+  // Swap the starter text only if the user has not written anything of their own.
+  const starter = { js: GSI.newScript().code, css: GSI.CSS_TEMPLATE };
+  const code = $("f-code").value;
+  if (!code.trim() || code === starter[css ? "js" : "css"]) {
+    $("f-code").value = starter[css ? "css" : "js"];
+    updateGutter();
+  }
+});
+$("run-error-clear").addEventListener("click", () => current() && GSI.clearError(current().id));
 $("f-code").addEventListener("scroll", () => ($("gutter").scrollTop = $("f-code").scrollTop));
 $("f-code").addEventListener("keydown", (e) => {
   // Tab indents; Escape then Tab leaves the editor for keyboard users.
@@ -219,18 +255,20 @@ async function openImport(text) {
     return toast("Could not open the link: " + err.message);
   }
   pendingImport = fields;
+  const css = GSI.isCss(fields);
   const when = fields.trigger === "auto"
     ? "Automatically, every time a matching page opens"
-    : "Only when you press Run in the toolbar";
+    : `Only when you press ${css ? "Apply" : "Run"} in the toolbar`;
   const where = !fields.matches.length ? "No pages set"
     : fields.matches.includes("<all_urls>") ? "All websites"
     : fields.matches.join(", ");
   const rows = [
     ["Name", fields.name],
+    ["Type", css ? "CSS stylesheet (cannot run code)" : "JavaScript"],
     fields.description && ["What it says it does", fields.description],
     ["Runs", when],
     ["On", where],
-    fields.world === "main" && ["Access", "Runs inside the page itself and can use the site's own data"],
+    !css && fields.world === "main" && ["Access", "Runs inside the page itself and can use the site's own data"],
   ].filter(Boolean);
   $("import-meta").replaceChildren(...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
   $("import-code").textContent = fields.code;
@@ -306,6 +344,16 @@ const whereText = (e) =>
   : "runs on " + e.matches.join(", ");
 
 function installWarning(e) {
+  if (GSI.isCss(e)) {
+    const cssWhere = !e.matches.length ? "It has no pages set, so it only applies where you start it."
+      : e.matches.includes("<all_urls>") ? "It applies to ALL websites."
+      : "It applies to: " + e.matches.join(", ");
+    const cssWhen = e.trigger === "auto"
+      ? "It is added AUTOMATICALLY every time you open a matching page."
+      : "It is added only when you press Apply in the toolbar.";
+    return `Install “${e.name}”?\n\n${cssWhen}\n${cssWhere}\n\n` +
+      "This is a stylesheet. It cannot run code, but it can hide or change what a page shows you, and it can load images from other sites. Only install it if you have read it.";
+  }
   const where = !e.matches.length ? "It has no pages set, so it only runs where you start it."
     : e.matches.includes("<all_urls>") ? "It applies to ALL websites."
     : "It applies to: " + e.matches.join(", ");
@@ -330,6 +378,7 @@ function renderStore() {
         h("h3", null, e.name),
         h("p", null, e.description ?? ""),
         h("div", { class: "meta" },
+          GSI.isCss(e) && h("span", { class: "pill" }, "css"),
           h("span", { class: "pill " + e.trigger }, e.trigger === "auto" ? "auto" : "manual"),
           ...(e.tags ?? []).map((t) => h("span", { class: "pill" }, t)),
           e.author && h("span", { class: "hint" }, "by " + e.author)
@@ -421,6 +470,11 @@ $("import-file").addEventListener("change", async (e) => {
 api.storage.onChanged.addListener(async (changes, area) => {
   if (area !== "local") return;
   if (changes.status) status = changes.status.newValue ?? status;
+  if (changes.runErrors) {
+    runErrors = changes.runErrors.newValue ?? {};
+    renderList();
+    showRunError(current());
+  }
   if (changes.scripts) {
     scripts = changes.scripts.newValue ?? [];
     renderList();
@@ -440,6 +494,7 @@ if (version) {
 (async () => {
   scripts = await GSI.getScripts();
   status = (await api.storage.local.get("status")).status ?? status;
+  runErrors = await GSI.getRunErrors();
   refreshPermission();
   const hash = location.hash.slice(1);
   if (hash === "store" || hash === "settings") showView(hash);

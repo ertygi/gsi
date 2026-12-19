@@ -14,12 +14,16 @@
   const uid = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+  const CSS_TEMPLATE = "/* Styles added to matching pages. */\n\n.example-banner {\n  display: none !important;\n}\n";
+  const isCss = (script) => script?.type === "css";
+
   function newScript(partial = {}) {
     const now = Date.now();
     return {
       id: uid(),
       name: "Untitled script",
       description: "",
+      type: "js", // "js" = JavaScript, "css" = a stylesheet added to the page
       code: "// Runs on matching pages.\n// `document` and `window` are available.\n\nconsole.log('Hello from GSI on', location.href);\n",
       matches: ["https://*/*"],
       excludes: [],
@@ -118,6 +122,7 @@
     return {
       name: str(raw.name, 120).trim() || "Untitled script",
       description: str(raw.description, 500),
+      type: oneOf(raw.type, ["js", "css"]),
       code: raw.code,
       matches,
       excludes: patterns(raw.excludes),
@@ -147,10 +152,66 @@
   }
 
   /* ---------- execution ---------- */
-  // Wraps user code so errors are labelled and top-level await works.
+  // Wraps user code so top-level await works and errors are labelled and reported.
+  // Isolated scripts report through the user-script message channel; scripts in the
+  // page's own world have no such channel, so they raise an event the relay picks up.
   function wrapCode(script) {
     const label = JSON.stringify(`[GSI] ${script.name}`);
-    return `(async () => {\ntry {\n${script.code}\n} catch (e) { console.error(${label}, e); }\n})();`;
+    const id = JSON.stringify(script.id);
+    return `(async () => {
+try {
+${script.code}
+} catch (e) {
+  console.error(${label}, e);
+  const m = String((e && e.message) || e).slice(0, 300);
+  try {
+    if (typeof browser !== "undefined" && browser.runtime && browser.runtime.sendMessage)
+      browser.runtime.sendMessage({ gsiError: ${id}, message: m });
+    else
+      dispatchEvent(new CustomEvent("gsi-error", { detail: JSON.stringify({ gsiError: ${id}, message: m }) }));
+  } catch (_) {}
+  return { gsiError: m };
+}
+})();`;
+  }
+
+  // Runs in the isolated world and forwards errors raised by page-world scripts.
+  const RELAY_CODE = `addEventListener("gsi-error", (e) => {
+  try {
+    const d = JSON.parse(String(e.detail));
+    browser.runtime.sendMessage({ gsiError: String(d.gsiError), message: String(d.message) });
+  } catch (_) {}
+});`;
+
+  /* ---------- run errors ---------- */
+  async function getRunErrors() {
+    const { runErrors = {} } = await api.storage.local.get("runErrors");
+    return runErrors;
+  }
+  // Changes run one after another: two scripts failing on the same page load
+  // would otherwise both read the old log and one error would be lost.
+  let errorQueue = Promise.resolve();
+  const queued = (fn) => (errorQueue = errorQueue.then(fn, fn));
+
+  function recordError(id, message, url) {
+    return queued(async () => {
+      if (!(await getScripts()).some((s) => s.id === id)) return;
+      const runErrors = await getRunErrors();
+      runErrors[id] = {
+        message: String(message).slice(0, 300),
+        url: typeof url === "string" ? url.slice(0, 300) : "",
+        time: Date.now(),
+      };
+      await api.storage.local.set({ runErrors });
+    });
+  }
+  function clearError(id) {
+    return queued(async () => {
+      const runErrors = await getRunErrors();
+      if (!(id in runErrors)) return;
+      delete runErrors[id];
+      await api.storage.local.set({ runErrors });
+    });
   }
 
   async function hasUserScripts() {
@@ -164,15 +225,29 @@
     }
   }
 
+  // Adds a CSS snippet to a tab. Removing it first keeps a second run from stacking copies.
+  async function applyCss(script, tabId) {
+    const details = { target: { tabId }, css: script.code, origin: "USER" };
+    await api.scripting.removeCSS(details).catch(() => {});
+    await api.scripting.insertCSS(details);
+  }
+
   // Run a script once in a tab, now.
   async function runOnTab(script, tabId) {
+    if (isCss(script)) return applyCss(script, tabId);
     const code = wrapCode(script);
     if (api.userScripts?.execute && (await hasUserScripts())) {
-      await api.userScripts.execute({
+      const results = await api.userScripts.execute({
         target: { tabId },
         js: [{ code }],
         world: script.world === "main" ? "MAIN" : "USER_SCRIPT",
       });
+      // Isolated scripts already reported through the message channel.
+      const failed = results?.[0]?.result?.gsiError;
+      if (failed && script.world === "main") {
+        const tab = await api.tabs.get(tabId).catch(() => null);
+        await recordError(script.id, failed, tab?.url);
+      }
       return;
     }
     // Fallback: inject a <script> tag in the page. Sites with a strict
@@ -217,6 +292,7 @@
       id: script.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       name: script.name,
       description: script.description,
+      type: isCss(script) ? "css" : "js",
       author: "",
       version: "1",
       tags: [],
@@ -312,7 +388,8 @@
   globalThis.GSI = {
     api, h, uid, newScript, getScripts, saveScripts, upsertScript, deleteScript,
     getSettings, saveSettings, patternToRegExp, isValidPattern, urlMatches,
-    wrapCode, hasUserScripts, runOnTab, fetchStore, fromStoreEntry, submitUrl,
+    wrapCode, hasUserScripts, runOnTab, applyCss, isCss, CSS_TEMPLATE, RELAY_CODE,
+    getRunErrors, recordError, clearError, fetchStore, fromStoreEntry, submitUrl,
     exportJson, parseImport, shareLink, sharePayload, readShare,
     DEFAULT_STORE_URL, SHARE_URL,
   };

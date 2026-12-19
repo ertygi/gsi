@@ -1,14 +1,15 @@
 {
   "name": "gsi",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
-  "description": "GSI – Gani Script Injector, a script injector extension for Zen and Firefox",
+  "description": "GSI \u2013 Gani Script Injector, a script injector extension for Zen and Firefox",
   "scripts": {
     "dev": "node dev/serve.js",
     "lint": "web-ext lint --source-dir src",
     "start": "web-ext run --source-dir src --firefox /Applications/Zen.app/Contents/MacOS/zen",
-    "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest"
+    "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest",
+    "e2e": "node dev/e2e.js"
   },
   "devDependencies": {
     "web-ext": "^8.9.0"

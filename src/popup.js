@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 
 let tab = null;
 let scripts = [];
+let runErrors = {};
 
 function showMsg(text) {
   $("msg").textContent = text ?? "";
@@ -16,13 +17,15 @@ function openDashboard(hash = "") {
 }
 
 function row(s) {
-  const runBtn = h("button", { class: "run", title: `Run “${s.name}” on this page now` }, "Run");
+  const css = GSI.isCss(s);
+  const verb = css ? "Apply" : "Run";
+  const runBtn = h("button", { class: "run", title: `${verb} “${s.name}” on this page now` }, verb);
   runBtn.addEventListener("click", async () => {
     showMsg(null);
     try {
       await GSI.runOnTab(s, tab.id);
-      runBtn.textContent = "Ran ✓";
-      setTimeout(() => (runBtn.textContent = "Run"), 1200);
+      runBtn.textContent = css ? "Applied ✓" : "Ran ✓";
+      setTimeout(() => (runBtn.textContent = verb), 1200);
     } catch (err) {
       showMsg("Could not run here. Browser pages and the add-ons site do not allow scripts. " + (err?.message ?? ""));
     }
@@ -30,13 +33,16 @@ function row(s) {
   const toggle = h("input", { type: "checkbox", "aria-label": `Enable ${s.name}` });
   toggle.checked = s.enabled;
   toggle.addEventListener("change", () => GSI.upsertScript({ ...s, enabled: toggle.checked }));
+  const err = runErrors[s.id];
   return h("li", null,
     h("button", { class: "name-btn", title: "Edit in dashboard", onclick: () => openDashboard("#script=" + s.id) },
       h("span", { class: "name" }, s.name),
+      css && h("span", { class: "pill" }, "css"),
       s.trigger === "auto" && h("span", { class: "pill auto" }, "auto")
     ),
     h("label", { class: "switch" }, toggle),
-    runBtn
+    runBtn,
+    err && h("p", { class: "row-error" }, "Last run failed: " + err.message)
   );
 }
 
@@ -70,10 +76,16 @@ api.storage.onChanged.addListener((changes) => {
     scripts = changes.scripts.newValue ?? [];
     // Leave the rows alone while the user is interacting; state is already reflected.
   }
+  if (changes.runErrors) {
+    // A script just failed (or its error was cleared): show it straight away.
+    runErrors = changes.runErrors.newValue ?? {};
+    render();
+  }
 });
 
 (async () => {
   [tab] = await api.tabs.query({ active: true, currentWindow: true });
   scripts = await GSI.getScripts();
+  runErrors = await GSI.getRunErrors();
   render();
 })();

@@ -102,6 +102,44 @@
       "runAt": "document_idle",
       "world": "isolated",
       "code": "const words = (document.querySelector(\"article, main\") ?? document.body).innerText.trim().split(/\\s+/).length;\nconst minutes = Math.max(1, Math.round(words / 220));\nconst badge = document.createElement(\"div\");\nbadge.textContent = `${minutes} min read`;\nbadge.style.cssText =\n  \"position:fixed;right:16px;bottom:16px;z-index:2147483647;background:#1b1b1f;color:#fff;\" +\n  \"font:600 13px system-ui;padding:8px 12px;border-radius:99px;cursor:pointer\";\nbadge.onclick = () => badge.remove();\ndocument.body.append(badge);\n"
+    },
+    {
+      "id": "readable-width",
+      "name": "Readable line width",
+      "description": "Limits long paragraphs to a comfortable reading width on very wide screens.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "reading"
+      ],
+      "type": "css",
+      "matches": [
+        "<all_urls>"
+      ],
+      "excludes": [],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "p, li, blockquote {\n  max-width: 72ch !important;\n}\n"
+    },
+    {
+      "id": "no-animations",
+      "name": "Stop animations",
+      "description": "Switches off CSS animations and transitions, for calmer pages.",
+      "author": "GSI",
+      "version": "1",
+      "tags": [
+        "appearance"
+      ],
+      "type": "css",
+      "matches": [
+        "<all_urls>"
+      ],
+      "excludes": [],
+      "trigger": "manual",
+      "runAt": "document_idle",
+      "world": "isolated",
+      "code": "*, *::before, *::after {\n  animation: none !important;\n  transition: none !important;\n  scroll-behavior: auto !important;\n}\n"
     }
   ]
 }

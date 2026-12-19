@@ -26,12 +26,16 @@
       onAdded: { addListener: (fn) => listeners.permAdded.push(fn) },
       onRemoved: { addListener() {} },
     },
-    runtime: { getManifest: () => ({ version: "0.2.1" }), getURL: (p) => "/" + p, openOptionsPage: () => (location.href = "/dashboard.html") },
+    runtime: { getManifest: () => ({ version: "0.3.0" }), getURL: (p) => "/" + p, openOptionsPage: () => (location.href = "/dashboard.html") },
     tabs: {
       async query() { return [{ id: 1, url: "https://www.example.com/article" }]; },
       create: ({ url }) => window.open(url, "_blank"),
     },
-    scripting: { async executeScript(o) { console.log("[mock] executeScript", o.args?.[0]); } },
+    scripting: {
+      async executeScript(o) { console.log("[mock] executeScript", o.args?.[0]); },
+      async insertCSS(o) { console.log("[mock] insertCSS", o.css); },
+      async removeCSS() {},
+    },
   };
   if (read("scripts") === null) {
     const base = { excludes: [], runAt: "document_idle", world: "isolated", enabled: true, source: null, created: 0, updated: 0 };
