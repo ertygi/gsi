@@ -26,7 +26,7 @@
       onAdded: { addListener: (fn) => listeners.permAdded.push(fn) },
       onRemoved: { addListener() {} },
     },
-    runtime: { getURL: (p) => "/" + p, openOptionsPage: () => (location.href = "/dashboard.html") },
+    runtime: { getManifest: () => ({ version: "0.2.1" }), getURL: (p) => "/" + p, openOptionsPage: () => (location.href = "/dashboard.html") },
     tabs: {
       async query() { return [{ id: 1, url: "https://www.example.com/article" }]; },
       create: ({ url }) => window.open(url, "_blank"),

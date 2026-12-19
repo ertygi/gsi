@@ -98,3 +98,4 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 }
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.version { margin-left: auto; font: 12px var(--mono); color: var(--muted); }

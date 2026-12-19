@@ -1,6 +1,6 @@
 {
   "name": "gsi",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "MIT",
   "description": "GSI – Gani Script Injector, a script injector extension for Zen and Firefox",

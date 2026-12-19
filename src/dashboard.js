@@ -432,6 +432,11 @@ api.permissions.onAdded?.addListener(refreshPermission);
 api.permissions.onRemoved?.addListener(refreshPermission);
 
 /* ---------- start ---------- */
+const version = api.runtime.getManifest?.().version;
+if (version) {
+  $("version").textContent = "v" + version;
+  $("version-long").textContent = `GSI version ${version}. `;
+}
 (async () => {
   scripts = await GSI.getScripts();
   status = (await api.storage.local.get("status")).status ?? status;
